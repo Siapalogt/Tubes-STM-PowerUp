@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PowerUp: Filter Mode Aura Berbasis Suara</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+      margin: 0;
+    }
+    canvas {
+      border: 2px solid #334155;
+      border-radius: 12px;
+      max-width: 100%;
+      background: #000;
+    }
+    .controls {
+      margin-top: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: center;
+    }
+    button {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #eab308;
+      color: #0f172a;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    button.record { background: #ef4444; color: #fff; }
+    .panel {
+      margin-top: 12px;
+      font-size: 14px;
+      color: #cbd5e1;
+      display: flex;
+      gap: 16px;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+  <h2>PowerUp: Filter Mode Aura Berbasis Suara</h2>
+  <video id="webcam" autoplay playsinline muted style="display: none;"></video>
+  <canvas id="output_canvas" width="640" height="480"></canvas>
+
+  <div class="controls">
+    <button id="btn_start">Mulai Kamera & Mic</button>
+    <button id="btn_rec_start" class="record" disabled>Mulai Rekam</button>
+    <button id="btn_rec_stop" disabled>Stop & Unduh Video</button>
+  </div>
+
+  <div class="panel">
+    <label>
+      Ambang Teriak:
+      <input type="range" id="threshold_slider" min="15" max="120" value="45" />
+      <span id="threshold_val">45</span>
+    </label>
+    <label>
+      <input type="checkbox" id="monitor_audio" />
+      Dengar Suara Efek (Gunakan Headset)
+    </label>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

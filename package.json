@@ -1,0 +1,11 @@
+{
+  "name": "powerup-aura-filter",
+  "version": "1.0.0",
+  "description": "Filter Mode Aura Berbasis Suara dan Landmark Wajah",
+  "scripts": {
+    "start": "npx serve ."
+  },
+  "devDependencies": {
+    "serve": "^14.2.4"
+  }
+}
