@@ -117,7 +117,7 @@ flowchart LR
 - Membantu menyusun kerangka awal kode modular (`src/*.js`), komentar JSDoc, dan struktur dokumentasi `README.md`.
 - Membantu menganalisis dan membersihkan artefak visual pada aset gambar (menghapus latar *checkerboard* dan watermark pada `assets/supersaiyan_aura.png` serta garis sisa pada `assets/goku_base.png`).
 - Membantu menyetel parameter posisi dan skala rambut (`HAIR_LAYOUT` untuk mode Base dan Super Saiyan) serta kehalusan kontur `FACE_OVAL` di `src/video_fx.js`.
-- `[Tambahkan bagian lain jika ada bantuan AI yang Anda gunakan]`.
+
 
 ---
 
@@ -125,7 +125,7 @@ flowchart LR
 
 | Aset | Kegunaan | Sumber |
 | :--- | :--- | :--- |
-| `assets/goku_base.png` | Ilustrasi rambut mode Base Form | `[Isi nama/URL sumber asal gambar]` |
-| `assets/goku_ssj.png` | Ilustrasi rambut mode Super Saiyan | `[Isi nama/URL sumber asal gambar]` |
-| `assets/supersaiyan_aura.png` | Ilustrasi aura Super Saiyan | `[Isi nama/URL sumber asal gambar]` |
+| `assets/goku_base.png` | Ilustrasi rambut mode Base Form | [PNGWing](https://www.pngwing.com/en/free-png-ypslq)|
+| `assets/goku_ssj.png` | Ilustrasi rambut mode Super Saiyan | [PNGWing](https://www.pngwing.com/en/free-png-ypslq)|
+| `assets/supersaiyan_aura.png` | Ilustrasi aura Super Saiyan | [PNGWing](https://www.pngwing.com/en/free-png-zwmnt)|
 | `@mediapipe/tasks-vision` & `face_landmarker.task` | Model & WASM deteksi 478 landmark wajah | [MediaPipe Tasks Vision (jsDelivr / Google Storage)](https://developers.google.com/mediapipe/solutions/vision/face_landmarker) |
