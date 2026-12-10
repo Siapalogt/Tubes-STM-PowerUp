@@ -103,22 +103,28 @@ export function initAudioFx(stream) {
     fxInputGain,
     monitorGain,
     sfxGain,
-    sfxBuffer: null,
+    sfxBuffers: { 1: null, 2: null },
     activeSfxSource: null,
-    isPowerUpHeld: false,
+    currentLevel: 0,
+    charge: 0,
     holdUntilTime: 0,
     isFadingOut: false,
     fadeStopTimer: null,
     processedStream: recordDest.stream
   };
 
-  fetch("./assets/saiyan.mp3")
-    .then((res) => (res.ok ? res.arrayBuffer() : null))
-    .then((buf) => (buf ? audioCtx.decodeAudioData(buf) : null))
-    .then((decoded) => {
-      fxState.sfxBuffer = decoded;
-    })
-    .catch(() => {});
+  const loadSfx = (url, levelKey) => {
+    fetch(url)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((buf) => (buf ? audioCtx.decodeAudioData(buf) : null))
+      .then((decoded) => {
+        fxState.sfxBuffers[levelKey] = decoded;
+      })
+      .catch(() => {});
+  };
+
+  loadSfx("./assets/saiyan.mp3", 1);
+  loadSfx("./assets/supersaiyangod.mp3", 2);
 
   return fxState;
 }
@@ -149,19 +155,51 @@ export function setPowerUpAudio(fxState, isActive) {
   fxState.dryGain.gain.setTargetAtTime(isActive ? 0.25 : 1.0, now, 0.05);
 }
 
+function startSfxBuffer(fxState, level) {
+  const { audioCtx, sfxGain, sfxBuffers } = fxState;
+  const buffer = sfxBuffers[level];
+  if (!buffer) return;
+
+  if (fxState.activeSfxSource) {
+    try {
+      fxState.activeSfxSource.stop();
+    } catch {}
+    fxState.activeSfxSource = null;
+  }
+
+  if (audioCtx.state === "suspended") {
+    audioCtx.resume().catch(() => {});
+  }
+
+  const src = audioCtx.createBufferSource();
+  src.buffer = buffer;
+  src.loop = true;
+  src.connect(sfxGain);
+  fxState.activeSfxSource = src;
+  src.onended = () => {
+    if (fxState.activeSfxSource === src) {
+      fxState.activeSfxSource = null;
+    }
+  };
+  src.start();
+}
+
 /**
- * Mengatur siklus hidup mode Super Saiyan dan sound effect (assets/saiyan.mp3):
- * - Bertahan minimal 1 kali putaran penuh durasi sound effect.
+ * Mengatur sistem level (0: Base, 1: Super Saiyan, 2: Super Saiyan God) beserta sound effect:
+ * - Level 1 & Level 2 bertahan minimal 1 kali putaran penuh sound effect.
  * - Looping otomatis selama pengguna masih berteriak.
- * - Fade out perlahan saat pengguna berhenti berteriak setelah putaran pertama selesai.
+ * - Naik ke Level 2 (Super Saiyan God) saat teriakan mengisi penuh bar energi.
+ * - Fade out perlahan saat pengguna berhenti berteriak setelah putaran minimal selesai.
  * @param {Object} fxState - Objek state dari initAudioFx.
  * @param {boolean} isScreaming - True jika volume suara >= ambang batas.
- * @returns {boolean} Status aktif mode Super Saiyan saat ini.
+ * @param {number} dtMs - Delta waktu antarframe dalam milidetik.
+ * @param {number} volume - Tingkat volume mikrofon saat ini.
+ * @returns {{ level: number, charge: number }} Level transformasi aktif dan progres pengisian.
  */
-export function setPowerUpSfx(fxState, isScreaming) {
-  const { audioCtx, sfxGain, sfxBuffer } = fxState;
+export function setPowerUpSfx(fxState, isScreaming, dtMs = 16.6, volume = 0) {
+  const { audioCtx, sfxGain, sfxBuffers } = fxState;
   const now = audioCtx.currentTime;
-  const sfxDuration = sfxBuffer ? sfxBuffer.duration : 5.0;
+  const durationFor = (lvl) => (sfxBuffers[lvl] ? sfxBuffers[lvl].duration : 5.0);
 
   if (isScreaming) {
     if (fxState.fadeStopTimer !== null) {
@@ -169,51 +207,53 @@ export function setPowerUpSfx(fxState, isScreaming) {
       fxState.fadeStopTimer = null;
     }
     fxState.isFadingOut = false;
-
-    if (!fxState.isPowerUpHeld) {
-      fxState.isPowerUpHeld = true;
-      fxState.holdUntilTime = now + sfxDuration;
-    }
-
     sfxGain.gain.setTargetAtTime(0.65, now, 0.03);
 
-    if (!fxState.activeSfxSource && sfxBuffer) {
-      if (audioCtx.state === "suspended") {
-        audioCtx.resume().catch(() => {});
-      }
+    if (fxState.currentLevel === 0) {
+      fxState.currentLevel = 1;
+      fxState.charge = 0;
+      fxState.holdUntilTime = now + durationFor(1);
+      startSfxBuffer(fxState, 1);
+    } else if (fxState.currentLevel === 1) {
+      const loudnessBoost = 1 + Math.min(0.45, Math.max(0, (volume - 35) * 0.01));
+      fxState.charge = Math.min(1, fxState.charge + (dtMs / 4500) * loudnessBoost);
 
-      const src = audioCtx.createBufferSource();
-      src.buffer = sfxBuffer;
-      src.loop = true;
-      src.connect(sfxGain);
-      fxState.activeSfxSource = src;
-      src.onended = () => {
-        if (fxState.activeSfxSource === src) {
-          fxState.activeSfxSource = null;
-        }
-      };
-      src.start();
-    } else if (fxState.activeSfxSource) {
-      fxState.activeSfxSource.loop = true;
+      if (fxState.charge >= 1) {
+        fxState.currentLevel = 2;
+        fxState.holdUntilTime = now + durationFor(2);
+        startSfxBuffer(fxState, 2);
+      } else if (!fxState.activeSfxSource && sfxBuffers[1]) {
+        startSfxBuffer(fxState, 1);
+      } else if (fxState.activeSfxSource) {
+        fxState.activeSfxSource.loop = true;
+      }
+    } else if (fxState.currentLevel === 2) {
+      if (!fxState.activeSfxSource && sfxBuffers[2]) {
+        startSfxBuffer(fxState, 2);
+      } else if (fxState.activeSfxSource) {
+        fxState.activeSfxSource.loop = true;
+      }
     }
 
-    return true;
+    return { level: fxState.currentLevel, charge: fxState.charge };
   }
 
-  if (!fxState.isPowerUpHeld) {
-    return false;
+  if (fxState.currentLevel === 0) {
+    fxState.charge = Math.max(0, fxState.charge - dtMs / 2500);
+    return { level: 0, charge: fxState.charge };
   }
 
-  // Pertahankan minimal 1 putaran penuh sound effect sebelum boleh fade out
+  // Pertahankan minimal 1 putaran penuh sound effect level saat ini sebelum boleh fade out
   if (now < fxState.holdUntilTime) {
     if (fxState.activeSfxSource) {
       fxState.activeSfxSource.loop = false;
     }
-    return true;
+    return { level: fxState.currentLevel, charge: fxState.charge };
   }
 
   // Putaran minimal selesai dan user sudah tidak berteriak -> mulai fade out perlahan
-  fxState.isPowerUpHeld = false;
+  fxState.currentLevel = 0;
+  fxState.charge = 0;
 
   if (fxState.activeSfxSource && !fxState.isFadingOut) {
     fxState.isFadingOut = true;
@@ -233,5 +273,5 @@ export function setPowerUpSfx(fxState, isScreaming) {
     }, 1150);
   }
 
-  return false;
+  return { level: 0, charge: 0 };
 }

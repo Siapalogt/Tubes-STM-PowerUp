@@ -57,6 +57,7 @@ btnStart.addEventListener("click", async () => {
   let lastFrameTime = lastFpsTime;
   let currentFps = 0;
   let powerUpLevel = 0;
+  let activeVisualForm = 1;
 
   function loop() {
     const t0 = performance.now();
@@ -68,15 +69,17 @@ btnStart.addEventListener("click", async () => {
     const loudVoice = volume >= threshold;
     const mouthWide = isMouthOpen(landmarks);
 
-    // Sound effect Super Saiyan bertahan minimal 1 putaran penuh & looping selama masih teriak
-    const isSuperSaiyanActive = setPowerUpSfx(audioFx, loudVoice);
-    // Efek suara berat & echo aktif selama mode Super Saiyan atau mulut terbuka lebar
-    setPowerUpAudio(audioFx, isSuperSaiyanActive || mouthWide);
+    // Sistem level (0: Base, 1: Super Saiyan, 2: Super Saiyan God) & siklus sound effect
+    const { level, charge } = setPowerUpSfx(audioFx, loudVoice, dt, volume);
+    // Efek suara berat & echo aktif selama mode transformasi atau mulut terbuka lebar
+    setPowerUpAudio(audioFx, level > 0 || mouthWide);
 
-    // Transisi naik cepat saat aktif, lalu fade out perlahan (~1.2 detik) saat berhenti
-    powerUpLevel = isSuperSaiyanActive
-      ? Math.min(1, powerUpLevel + dt / 180)
-      : Math.max(0, powerUpLevel - dt / 1200);
+    if (level > 0) {
+      activeVisualForm = level;
+      powerUpLevel = Math.min(1, powerUpLevel + dt / 180);
+    } else {
+      powerUpLevel = Math.max(0, powerUpLevel - dt / 1200);
+    }
 
     const latencyMs = performance.now() - t0;
     frameCount++;
@@ -86,7 +89,7 @@ btnStart.addEventListener("click", async () => {
       lastFpsTime = t0;
     }
 
-    renderFrame(ctx, video, landmarks, volume, powerUpLevel, currentFps, latencyMs);
+    renderFrame(ctx, video, landmarks, volume, powerUpLevel, currentFps, latencyMs, activeVisualForm, charge);
     requestAnimationFrame(loop);
   }
 
