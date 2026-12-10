@@ -1,0 +1,134 @@
+**URL Aplikasi:** [https://your-deployed-app-url.example](https://siapalogt.github.io/Tubes-STM-PowerUp/)
+
+# PowerUp: Filter Mode Aura Berbasis Suara
+
+## Deskripsi
+
+Pengguna melihat tampilan webcam dirinya dengan efek aura yang bereaksi langsung terhadap suara dari mikrofon. Saat pengguna bersuara keras atau berteriak, muncul ilustrasi rambut kuning menyala di atas kepala beserta pendaran cahaya di sekitar wajah. Pada volume tertentu, layar ikut bergetar ringan dan suara pengguna berubah menjadi lebih berat serta bergema. Seluruh tampilan visual dan efek suara tersebut dapat direkam dan diunduh langsung menjadi file video.
+
+![Demo PowerUp Filter Mode Aura](./assets/demo.gif)
+*(Ganti atau tambahkan file `assets/demo.gif` dari hasil rekaman demo aplikasi)*
+
+---
+
+## Anggota Tim & Pembagian Tugas
+
+| Nama | NIM | ID GitHub | Pembagian Tugas |
+| :--- | :--- | :--- | :--- |
+| `[Jefri Wahyu Fernando Sembiring]` | `[123140206]` | [@Siapalogt](https://github.com/Siapalogt) | `[Full Stack]`|
+
+---
+
+## Cara Pakai & Cara Menjalankan Lokal
+
+### Cara Pakai di Aplikasi
+1. Buka URL aplikasi di browser modern (Chrome/Edge disarankan karena mendukung `MediaPipe`, `Web Audio API`, dan `MediaRecorder`).
+2. Klik tombol **Mulai Kamera & Mic**, lalu berikan izin akses kamera dan mikrofon.
+3. Atur slider **Ambang Teriak** (`15–120`, default `45`) agar sesuai dengan volume suara dan kondisi kebisingan ruangan.
+4. *(Opsional)* Centang **Dengar Suara Efek (Gunakan Headset)** jika ingin memantau suara terproses secara langsung.
+5. Bersuara keras atau berteriak untuk mengaktifkan mode **Super Saiyan** (atau buka mulut lebar untuk memicu efek audio).
+6. Klik **Mulai Rekam** untuk merekam video beserta efek audio, lalu klik **Stop & Unduh Video** untuk mengunduh file `.webm`.
+
+### Cara Menjalankan Lokal
+1. Clone repositori ini:
+   ```bash
+   git clone https://github.com/Siapalogt/Tubes-STM-PowerUp.git
+   cd Tubes-STM-PowerUp
+   ```
+2. Instal dependensi:
+   ```bash
+   npm install
+   ```
+3. Jalankan server lokal (`npx serve .`):
+   ```bash
+   npm start
+   ```
+4. Buka URL lokal yang muncul di terminal (umumnya `http://localhost:3000`) melalui browser.
+
+---
+
+## Tabel Efek & Pemicunya
+
+| Efek | Pemicu | Detail Implementasi di Kode |
+| :--- | :--- | :--- |
+| **Rambut menyala** *(visual landmark wajah)* | **Volume suara naik melewati ambang batas** (`volume >= threshold`) | Aset `assets/goku_ssj.png` (atau fallback warna emas dari `assets/goku_base.png`) digambar menempel pada landmark dahi (`landmark[10]`), diskalakan berdasarkan jarak pelipis (`landmark[454]`–`landmark[234]`), dan dirotasi mengikuti kemiringan kepala (`drawGokuHair` di `src/video_fx.js`). |
+| **Aura & layar bergetar** *(visual reaktif audio)* | **Lonjakan volume suara melewati ambang batas** (`volume >= threshold`) | Aura `assets/supersaiyan_aura.png` dirender dengan `globalCompositeOperation = "screen"` yang berdenyut mengikuti level volume, kontur wajah (`FACE_OVAL`) berpendar keemasan, dan canvas digeser acak (*screen shake*) proporsional terhadap volume (`drawSuperSaiyanAura` & `renderFrame` di `src/video_fx.js`). |
+| **Suara berat & bergema** *(efek audio)* | **Mode aura aktif** (`volume >= threshold`) **atau mulut terbuka lebar** (`isMouthOpen`) | Input mikrofon diproses melalui `BiquadFilterNode` (*lowshelf* `260 Hz`, `+16 dB`) dan `DelayNode` (`0.2 s`, feedback `0.35`), lalu `wetGain` dan `dryGain` ditransisikan halus menggunakan `setTargetAtTime` (`setPowerUpAudio` di `src/audio_fx.js`). |
+
+---
+
+## Rancangan Pipeline
+
+```mermaid
+flowchart LR
+    A["Webcam & Mic<br/>(capture.js: getUserMedia 640x480)"] --> B["Deteksi Wajah<br/>(landmark.js: FaceLandmarker 478 titik)"]
+    A --> C["Analisis & Efek Audio<br/>(audio_fx.js: Analyser, Lowshelf, Delay)"]
+    B --> D{"Cek Pemicu<br/>(main.js)"}
+    C --> D
+    D -->|"volume >= threshold<br/>atau mouthWide"| E["setPowerUpAudio()<br/>(Bass Boost + Echo)"]
+    D -->|"landmarks + volume<br/>+ isPowerUp"| F["Render Canvas 2D<br/>(video_fx.js: Mirror, Aura, Rambut, Shake, HUD)"]
+    E --> G["MediaRecorder<br/>(recorder.js: canvasStream 30fps + processedStream)"]
+    F --> G
+    G --> H["Unduh Video .webm"]
+```
+
+### Alasan Pemilihan Rancangan Pipeline
+*(Tulis ulang / sesuaikan bagian ini dengan kalimat Anda sendiri)*
+- **Pemisahan jalur input (`capture.js`) dari pemrosesan (`landmark.js`, `audio_fx.js`, `video_fx.js`)**: Satu stream kamera dan mikrofon diambil sekali lalu dibagikan ke modul deteksi wajah dan pemrosesan audio agar perangkat tidak diakses ganda dan latensi antarframe tetap rendah.
+- **Deteksi sisi klien (*client-side*) dengan MediaPipe & Web Audio API**: Seluruh inferensi landmark wajah (berbasis WASM/GPU) dan efek suara berjalan langsung di browser tanpa server backend, sehingga respons real-time terasa instan serta ramah privasi.
+- **Komposisi pada satu `<canvas>` + `MediaStreamDestination`**: Menggambar video webcam *mirror*, aura, rambut, dan HUD ke satu canvas memudahkan sinkronisasi frame visual sekaligus memungkinkan perekaman langsung (`canvas.captureStream(30)`) yang digabung dengan jalur audio efek (`recordDest.stream`).
+
+---
+
+## Tabel FPS & Latensi
+
+*(Isi dengan hasil pengukuran aktual dari HUD di pojok kiri atas canvas pada perangkat Anda)*
+
+| Kondisi Pengujian | Resolusi Canvas | FPS Terukur | Latensi Pemrosesan (`ms`) | Keterangan Perangkat / Browser |
+| :--- | :---: | :---: | :---: | :--- |
+| Mode Base Form (diam) | `640 × 480` | `[Isi FPS]` | `[Isi ms]` | `[Mis. Chrome / Windows / Laptop ...]` |
+| Mode Super Saiyan (teriak + aura + shake) | `640 × 480` | `[Isi FPS]` | `[Isi ms]` | `[Mis. Chrome / Windows / Laptop ...]` |
+| Saat Perekaman Aktif (`MediaRecorder`) | `640 × 480` | `[Isi FPS]` | `[Isi ms]` | `[Mis. Chrome / Windows / Laptop ...]` |
+
+---
+
+## Logbook Mingguan
+
+*(Lengkapi tanggal dan aktivitas sesuai catatan pengerjaan Anda)*
+
+| Minggu | Tanggal | Aktivitas / Progres | Hasil / Kendala |
+| :---: | :--- | :--- | :--- |
+| 1 | `[26/11/2005]` | Perancangan ide aplikasi, setup repositori, dan modul `capture.js` + `index.html`. | Stream kamera & mic berjalan di browser. |
+| 2 | `[3//YYYY]` | Integrasi MediaPipe `FaceLandmarker` (`landmark.js`) dan pemrosesan Web Audio (`audio_fx.js`). | Deteksi landmark dahi, bukaan mulut, dan efek bass/echo aktif. |
+| 3 | `[DD/MM/YYYY]` | Implementasi visual `video_fx.js`, aset rambut & aura, serta perekam `recorder.js`. | Perbaikan latar transparan aura dan penyesuaian posisi rambut Base & SSJ. |
+| 4 | `[DD/MM/YYYY]` | Pengujian FPS/latensi, deploy aplikasi, dan penyusunan dokumentasi `README.md`. | `[Isi hasil akhir pengujian]`. |
+
+---
+
+## Keterbatasan
+
+- **Sensitif terhadap kebisingan ruangan**: Deteksi volume memakai rata-rata amplitudo frekuensi (`AnalyserNode`), sehingga suara kipas atau keramaian di sekitar dapat memicu mode Super Saiyan jika slider *Ambang Teriak* terlalu rendah.
+- **Ketergantungan pencahayaan & aksesori wajah**: Pada kondisi cahaya redup atau kemiringan kepala ekstrem, tracking `FaceLandmarker` (`numFaces: 1`) bisa meleset sesaat sehingga posisi rambut bergeser.
+- **Hanya melacak 1 wajah**: Konfigurasi `numFaces: 1` pada `landmark.js` membuat efek hanya menempel pada wajah pertama yang terdeteksi.
+- **Ketergantungan koneksi CDN untuk model**: `FaceLandmarker` memuat bundle WASM dan file model `face_landmarker.task` dari CDN eksternal saat inisialisasi pertama.
+- **Format ekspor video & gema speaker**: `MediaRecorder` mengekspor ke format `.webm` (`vp9,opus`), dan fitur *Dengar Suara Efek* wajib memakai headset agar mikrofon tidak menangkap ulang suara speaker (*feedback*).
+
+---
+
+## Bagian yang Dibantu AI
+
+- Membantu menyusun kerangka awal kode modular (`src/*.js`), komentar JSDoc, dan struktur dokumentasi `README.md`.
+- Membantu menganalisis dan membersihkan artefak visual pada aset gambar (menghapus latar *checkerboard* dan watermark pada `assets/supersaiyan_aura.png` serta garis sisa pada `assets/goku_base.png`).
+- Membantu menyetel parameter posisi dan skala rambut (`HAIR_LAYOUT` untuk mode Base dan Super Saiyan) serta kehalusan kontur `FACE_OVAL` di `src/video_fx.js`.
+- `[Tambahkan bagian lain jika ada bantuan AI yang Anda gunakan]`.
+
+---
+
+## Sumber Aset
+
+| Aset | Kegunaan | Sumber |
+| :--- | :--- | :--- |
+| `assets/goku_base.png` | Ilustrasi rambut mode Base Form | `[Isi nama/URL sumber asal gambar]` |
+| `assets/goku_ssj.png` | Ilustrasi rambut mode Super Saiyan | `[Isi nama/URL sumber asal gambar]` |
+| `assets/supersaiyan_aura.png` | Ilustrasi aura Super Saiyan | `[Isi nama/URL sumber asal gambar]` |
+| `@mediapipe/tasks-vision` & `face_landmarker.task` | Model & WASM deteksi 478 landmark wajah | [MediaPipe Tasks Vision (jsDelivr / Google Storage)](https://developers.google.com/mediapipe/solutions/vision/face_landmarker) |
