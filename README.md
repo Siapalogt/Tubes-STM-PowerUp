@@ -1,4 +1,4 @@
-**URL Aplikasi:** [https://your-deployed-app-url.example](https://siapalogt.github.io/Tubes-STM-PowerUp/)
+**URL Aplikasi:** [PowerUp: Filter Mode Aura Berbasis Suara](https://siapalogt.github.io/Tubes-STM-PowerUp/)
 
 # PowerUp: Filter Mode Aura Berbasis Suara
 
@@ -94,14 +94,11 @@ flowchart LR
 
 ## Logbook Mingguan
 
-*(Lengkapi tanggal dan aktivitas sesuai catatan pengerjaan Anda)*
-
 | Minggu | Tanggal | Aktivitas / Progres | Hasil / Kendala |
 | :---: | :--- | :--- | :--- |
-| 1 | `[26/11/2005]` | Perancangan ide aplikasi, setup repositori, dan modul `capture.js` + `index.html`. | Stream kamera & mic berjalan di browser. |
-| 2 | `[3//YYYY]` | Integrasi MediaPipe `FaceLandmarker` (`landmark.js`) dan pemrosesan Web Audio (`audio_fx.js`). | Deteksi landmark dahi, bukaan mulut, dan efek bass/echo aktif. |
-| 3 | `[DD/MM/YYYY]` | Implementasi visual `video_fx.js`, aset rambut & aura, serta perekam `recorder.js`. | Perbaikan latar transparan aura dan penyesuaian posisi rambut Base & SSJ. |
-| 4 | `[DD/MM/YYYY]` | Pengujian FPS/latensi, deploy aplikasi, dan penyusunan dokumentasi `README.md`. | `[Isi hasil akhir pengujian]`. |
+| 1 | `26/11/2026` | Penentuan ide aplikasi (*PowerUp: Filter Mode Aura Berbasis Suara*), perancangan konsep efek & pemicu suara-visual, serta rancangan pipeline. | Konsep filter aura & daftar modul siap diimplementasikan. |
+| 2 | `03/12/2026` | First commit struktur awal proyek (`src/`, `index.html`, `package.json`) untuk integrasi webcam/mic, MediaPipe `FaceLandmarker`, Web Audio API, dan `MediaRecorder`. | Pipeline dasar kamera, deteksi wajah, efek audio, dan perekaman berjalan untuk pengujian awal. |
+| 3 | `10/12/2026` | Penambahan aset rambut Goku & aura Super Saiyan (`assets/`), perbaikan latar transparan aura dan garis artefak rambut base, penyesuaian posisi rambut Base & SSJ (`HAIR_LAYOUT`), serta penyusunan `README.md`. | Efek visual mode Base Form & Super Saiyan selaras dengan wajah dan aura tampil bersih; dokumentasi diperbarui. |
 
 ---
 
