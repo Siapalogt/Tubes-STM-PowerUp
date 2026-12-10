@@ -5,6 +5,10 @@
  */
 export function initAudioFx(stream) {
   const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") {
+    audioCtx.resume().catch(() => {});
+  }
+
   const source = audioCtx.createMediaStreamSource(stream);
 
   // Analyser untuk membaca intensitas volume suara
@@ -15,49 +19,82 @@ export function initAudioFx(stream) {
   const dryGain = audioCtx.createGain();
   dryGain.gain.value = 1.0;
 
-  // Jalur suara efek anime power-up (bass boost + echo)
+  // Gate input ke rantai efek agar ekor gema (echo tail) tetap memudar alami setelah teriak berhenti
+  const fxInputGain = audioCtx.createGain();
+  fxInputGain.gain.value = 0.0;
+
+  // Jalur suara efek power-up (penebalan bass + pemangkasan frekuensi tinggi agar lebih berat)
   const bassFilter = audioCtx.createBiquadFilter();
   bassFilter.type = "lowshelf";
-  bassFilter.frequency.value = 260;
-  bassFilter.gain.value = 16;
+  bassFilter.frequency.value = 280;
+  bassFilter.gain.value = 18;
 
-  const delayNode = audioCtx.createDelay();
-  delayNode.delayTime.value = 0.2;
+  const warmFilter = audioCtx.createBiquadFilter();
+  warmFilter.type = "lowpass";
+  warmFilter.frequency.value = 1400;
+  warmFilter.Q.value = 1.2;
+
+  const wetOutGain = audioCtx.createGain();
+  wetOutGain.gain.value = 1.15;
+
+  // Rantai echo / delay dengan umpan balik hangat
+  const delayNode = audioCtx.createDelay(1.0);
+  delayNode.delayTime.value = 0.22;
+
+  const echoDampFilter = audioCtx.createBiquadFilter();
+  echoDampFilter.type = "lowpass";
+  echoDampFilter.frequency.value = 1200;
 
   const feedbackGain = audioCtx.createGain();
-  feedbackGain.gain.value = 0.35;
+  feedbackGain.gain.value = 0.42;
 
-  const wetGain = audioCtx.createGain();
-  wetGain.gain.value = 0.0; // Nonaktif saat suara pelan
+  const echoOutGain = audioCtx.createGain();
+  echoOutGain.gain.value = 0.75;
+
+  // Kompresor ringan di output agar suara teriak + bass boost tidak pecah/clipping
+  const compressor = audioCtx.createDynamicsCompressor();
+  compressor.threshold.value = -24;
+  compressor.knee.value = 12;
+  compressor.ratio.value = 6;
+  compressor.attack.value = 0.005;
+  compressor.release.value = 0.15;
 
   // Routing node audio
   source.connect(analyser);
   source.connect(dryGain);
+  source.connect(fxInputGain);
 
-  source.connect(bassFilter);
-  bassFilter.connect(delayNode);
-  delayNode.connect(feedbackGain);
+  fxInputGain.connect(bassFilter);
+  bassFilter.connect(warmFilter);
+  warmFilter.connect(wetOutGain);
+
+  // Loop delay: warmFilter -> delay -> echoDamp -> feedback -> delay
+  warmFilter.connect(delayNode);
+  delayNode.connect(echoDampFilter);
+  echoDampFilter.connect(feedbackGain);
   feedbackGain.connect(delayNode);
-  bassFilter.connect(wetGain);
-  delayNode.connect(wetGain);
+  echoDampFilter.connect(echoOutGain);
+
+  // Gabungkan jalur dry, wet langsung, dan echo ke kompresor
+  dryGain.connect(compressor);
+  wetOutGain.connect(compressor);
+  echoOutGain.connect(compressor);
 
   // Output gabungan untuk direkam oleh MediaRecorder
   const recordDest = audioCtx.createMediaStreamDestination();
-  dryGain.connect(recordDest);
-  wetGain.connect(recordDest);
+  compressor.connect(recordDest);
 
   // Output opsional ke speaker (untuk monitoring via headset)
   const monitorGain = audioCtx.createGain();
   monitorGain.gain.value = 0.0;
-  dryGain.connect(monitorGain);
-  wetGain.connect(monitorGain);
+  compressor.connect(monitorGain);
   monitorGain.connect(audioCtx.destination);
 
   return {
     audioCtx,
     analyser,
     dryGain,
-    wetGain,
+    fxInputGain,
     monitorGain,
     processedStream: recordDest.stream
   };
@@ -85,6 +122,6 @@ export function getAudioVolume(analyser) {
  */
 export function setPowerUpAudio(fxState, isActive) {
   const now = fxState.audioCtx.currentTime;
-  fxState.wetGain.gain.setTargetAtTime(isActive ? 1.0 : 0.0, now, 0.05);
-  fxState.dryGain.gain.setTargetAtTime(isActive ? 0.35 : 1.0, now, 0.05);
+  fxState.fxInputGain.gain.setTargetAtTime(isActive ? 1.0 : 0.0, now, 0.04);
+  fxState.dryGain.gain.setTargetAtTime(isActive ? 0.25 : 1.0, now, 0.05);
 }

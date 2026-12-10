@@ -31,6 +31,9 @@ btnStart.addEventListener("click", async () => {
   const recorder = createVideoRecorder(canvas, audioFx.processedStream);
 
   monitorCheckbox.addEventListener("change", () => {
+    if (audioFx.audioCtx.state === "suspended") {
+      audioFx.audioCtx.resume().catch(() => {});
+    }
     audioFx.monitorGain.gain.value = monitorCheckbox.checked ? 0.8 : 0.0;
   });
 
