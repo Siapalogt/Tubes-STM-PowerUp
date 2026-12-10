@@ -65,8 +65,8 @@ function createGoldenHairCanvas(img) {
  * @param {number} angle - Sudut kemiringan kepala dalam radian.
  * @param {number} volume - Tingkat volume mikrofon saat ini.
  */
-function drawSuperSaiyanAura(ctx, forehead, faceWidth, angle, volume) {
-  if (!ssjAuraImg.complete || ssjAuraImg.naturalWidth === 0) return;
+function drawSuperSaiyanAura(ctx, forehead, faceWidth, angle, volume, powerUpLevel) {
+  if (!ssjAuraImg.complete || ssjAuraImg.naturalWidth === 0 || powerUpLevel <= 0) return;
 
   // Efek aura berdenyut cepat dan membesar sesuai kerasnya teriakan
   const flicker = Math.sin(performance.now() * 0.03) * 0.03;
@@ -84,7 +84,7 @@ function drawSuperSaiyanAura(ctx, forehead, faceWidth, angle, volume) {
 
   // Mode 'screen' membuat pendaran cahaya menyatu dengan video tanpa menutupi wajah
   ctx.globalCompositeOperation = "screen";
-  ctx.globalAlpha = Math.min(0.95, 0.75 + (volume / 255) * 0.25);
+  ctx.globalAlpha = Math.min(0.95, 0.75 + (volume / 255) * 0.25) * powerUpLevel;
 
   ctx.drawImage(
     ssjAuraImg,
@@ -102,42 +102,25 @@ const HAIR_LAYOUT = {
   ssj: { widthFactor: 2.28, anchorX: 0.52, anchorY: 0.75 }
 };
 
-/**
- * Menggambar aset rambut Goku (Base atau Super Saiyan) menempel pada landmark dahi.
- * @param {CanvasRenderingContext2D} ctx - Konteks 2D canvas utama.
- * @param {Object} forehead - Koordinat titik dahi (landmark 10).
- * @param {number} faceWidth - Lebar wajah dalam piksel.
- * @param {number} angle - Sudut kemiringan kepala dalam radian.
- * @param {boolean} isSuperSaiyan - Status aktif mode Super Saiyan.
- */
-function drawGokuHair(ctx, forehead, faceWidth, angle, isSuperSaiyan) {
-  if (!baseHairImg.complete || baseHairImg.naturalWidth === 0) return;
-
-  if (!generatedGoldHairCanvas) {
-    generatedGoldHairCanvas = createGoldenHairCanvas(baseHairImg);
-  }
-
-  const useCustomSsj = isSuperSaiyan && hasCustomSsjAsset;
-  const activeHairSource = isSuperSaiyan
-    ? (useCustomSsj ? ssjHairImg : generatedGoldHairCanvas)
-    : baseHairImg;
-  const layout = useCustomSsj ? HAIR_LAYOUT.ssj : HAIR_LAYOUT.base;
+function drawHairLayer(ctx, forehead, faceWidth, angle, source, layout, alpha, glowBlur) {
+  if (alpha <= 0.01) return;
 
   const hairWidth = faceWidth * layout.widthFactor;
-  const aspectRatio = activeHairSource.height / activeHairSource.width;
+  const aspectRatio = source.height / source.width;
   const hairHeight = hairWidth * aspectRatio;
 
   ctx.save();
   ctx.translate(forehead.x, forehead.y);
   ctx.rotate(angle);
+  ctx.globalAlpha = alpha;
 
-  if (isSuperSaiyan) {
+  if (glowBlur > 0) {
     ctx.shadowColor = "#facc15";
-    ctx.shadowBlur = 28;
+    ctx.shadowBlur = glowBlur;
   }
 
   ctx.drawImage(
-    activeHairSource,
+    source,
     -hairWidth * layout.anchorX,
     -hairHeight * layout.anchorY,
     hairWidth,
@@ -148,23 +131,50 @@ function drawGokuHair(ctx, forehead, faceWidth, angle, isSuperSaiyan) {
 }
 
 /**
+ * Menggambar aset rambut Goku (Base atau Super Saiyan) dengan transisi fade halus.
+ * @param {CanvasRenderingContext2D} ctx - Konteks 2D canvas utama.
+ * @param {Object} forehead - Koordinat titik dahi (landmark 10).
+ * @param {number} faceWidth - Lebar wajah dalam piksel.
+ * @param {number} angle - Sudut kemiringan kepala dalam radian.
+ * @param {number} powerUpLevel - Intensitas mode Super Saiyan (0.0 - 1.0).
+ */
+function drawGokuHair(ctx, forehead, faceWidth, angle, powerUpLevel) {
+  if (!baseHairImg.complete || baseHairImg.naturalWidth === 0) return;
+
+  if (!generatedGoldHairCanvas) {
+    generatedGoldHairCanvas = createGoldenHairCanvas(baseHairImg);
+  }
+
+  if (powerUpLevel < 1) {
+    drawHairLayer(ctx, forehead, faceWidth, angle, baseHairImg, HAIR_LAYOUT.base, 1 - powerUpLevel, 0);
+  }
+
+  if (powerUpLevel > 0) {
+    const ssjSource = hasCustomSsjAsset ? ssjHairImg : generatedGoldHairCanvas;
+    const ssjLayout = hasCustomSsjAsset ? HAIR_LAYOUT.ssj : HAIR_LAYOUT.base;
+    drawHairLayer(ctx, forehead, faceWidth, angle, ssjSource, ssjLayout, powerUpLevel, 28 * powerUpLevel);
+  }
+}
+
+/**
  * Merender frame video webcam beserta aura SSJ, transformasi rambut, getaran layar, dan HUD.
  * @param {CanvasRenderingContext2D} ctx - Konteks 2D canvas.
  * @param {HTMLVideoElement} video - Elemen video webcam.
  * @param {Array<Object>|null} landmarks - Koordinat titik wajah MediaPipe.
  * @param {number} volume - Tingkat volume mikrofon saat ini.
- * @param {boolean} isPowerUp - Status aktif mode Super Saiyan.
+ * @param {number|boolean} powerUp - Level intensitas Super Saiyan (0.0 - 1.0) atau boolean.
  * @param {number} fps - Nilai FPS terukur.
  * @param {number} latencyMs - Latensi pemrosesan frame dalam ms.
  */
-export function renderFrame(ctx, video, landmarks, volume, isPowerUp, fps, latencyMs) {
+export function renderFrame(ctx, video, landmarks, volume, powerUp, fps, latencyMs) {
+  const powerUpLevel = typeof powerUp === "number" ? Math.max(0, Math.min(1, powerUp)) : (powerUp ? 1 : 0);
   const { width, height } = ctx.canvas;
   ctx.save();
   ctx.clearRect(0, 0, width, height);
 
-  // Efek layar bergetar (screen shake) saat berteriak / mode Super Saiyan aktif
-  if (isPowerUp) {
-    const intensity = Math.min(14, (volume - 30) * 0.3);
+  // Efek layar bergetar (screen shake) saat mode Super Saiyan aktif & mereda saat fade out
+  if (powerUpLevel > 0.01) {
+    const intensity = Math.max(3, Math.min(14, (volume - 20) * 0.3)) * powerUpLevel;
     const shakeX = (Math.random() - 0.5) * intensity;
     const shakeY = (Math.random() - 0.5) * intensity;
     ctx.translate(shakeX, shakeY);
@@ -190,11 +200,11 @@ export function renderFrame(ctx, video, landmarks, volume, isPowerUp, fps, laten
     const angle = Math.atan2(rightTemple.y - leftTemple.y, rightTemple.x - leftTemple.x);
 
     // 1. Gambar Aura PNG saat masuk mode Super Saiyan
-    if (isPowerUp) {
-      drawSuperSaiyanAura(ctx, forehead, faceWidth, angle, volume);
+    if (powerUpLevel > 0.01) {
+      drawSuperSaiyanAura(ctx, forehead, faceWidth, angle, volume, powerUpLevel);
     }
 
-    // 2. Efek pendaran halus di kontur wajah (reaktif volume)
+    // 2. Efek pendaran halus di kontur wajah (transisi biru <-> emas)
     ctx.save();
     ctx.beginPath();
     FACE_OVAL.forEach((idx, i) => {
@@ -204,26 +214,43 @@ export function renderFrame(ctx, video, landmarks, volume, isPowerUp, fps, laten
     });
     ctx.closePath();
     ctx.globalCompositeOperation = "screen";
-    ctx.lineWidth = isPowerUp ? 2.5 : 1.5;
-    ctx.strokeStyle = isPowerUp ? "rgba(250, 204, 21, 0.3)" : "rgba(56, 189, 248, 0.22)";
-    ctx.shadowColor = isPowerUp ? "#facc15" : "#38bdf8";
-    ctx.shadowBlur = Math.min(36, 6 + volume * 0.45);
-    ctx.stroke();
+
+    if (powerUpLevel < 1) {
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = `rgba(56, 189, 248, ${(0.22 * (1 - powerUpLevel)).toFixed(3)})`;
+      ctx.shadowColor = "#38bdf8";
+      ctx.shadowBlur = Math.min(24, 6 + volume * 0.35);
+      ctx.stroke();
+    }
+
+    if (powerUpLevel > 0.01) {
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = `rgba(250, 204, 21, ${(0.3 * powerUpLevel).toFixed(3)})`;
+      ctx.shadowColor = "#facc15";
+      ctx.shadowBlur = Math.min(36, 6 + volume * 0.45) * powerUpLevel;
+      ctx.stroke();
+    }
     ctx.restore();
 
     // 3. Gambar rambut Goku di lapisan paling atas
-    drawGokuHair(ctx, forehead, faceWidth, angle, isPowerUp);
+    drawGokuHair(ctx, forehead, faceWidth, angle, powerUpLevel);
   }
 
   ctx.restore();
 
   // HUD Performa (FPS, Latensi, Status Transformasi)
+  const hudStatus = powerUpLevel >= 0.95
+    ? "SUPER SAIYAN!"
+    : powerUpLevel > 0.01
+      ? "POWER DOWN..."
+      : "BASE FORM";
+
   ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
   ctx.fillRect(12, 12, 355, 34);
-  ctx.fillStyle = isPowerUp ? "#facc15" : "#f8fafc";
+  ctx.fillStyle = powerUpLevel > 0.01 ? "#facc15" : "#f8fafc";
   ctx.font = "bold 13px monospace";
   ctx.fillText(
-    `FPS: ${fps} | Latensi: ${latencyMs.toFixed(1)} ms | ${isPowerUp ? "SUPER SAIYAN!" : "BASE FORM"}`,
+    `FPS: ${fps} | Latensi: ${latencyMs.toFixed(1)} ms | ${hudStatus}`,
     22,
     33
   );

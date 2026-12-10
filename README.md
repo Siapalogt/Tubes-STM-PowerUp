@@ -52,7 +52,7 @@ Pengguna melihat tampilan webcam dirinya dengan efek aura yang bereaksi langsung
 | Efek | Pemicu | Detail Implementasi di Kode |
 | :--- | :--- | :--- |
 | **Rambut menyala** *(visual landmark wajah)* | **Volume suara naik melewati ambang batas** (`volume >= threshold`) | Aset `assets/goku_ssj.png` (atau fallback warna emas dari `assets/goku_base.png`) digambar menempel pada landmark dahi (`landmark[10]`), diskalakan berdasarkan jarak pelipis (`landmark[454]`–`landmark[234]`), dan dirotasi mengikuti kemiringan kepala (`drawGokuHair` di `src/video_fx.js`). |
-| **Aura & layar bergetar** *(visual reaktif audio)* | **Lonjakan volume suara melewati ambang batas** (`volume >= threshold`) | Aura `assets/supersaiyan_aura.png` dirender dengan `globalCompositeOperation = "screen"` yang berdenyut mengikuti level volume, kontur wajah (`FACE_OVAL`) berpendar keemasan, dan canvas digeser acak (*screen shake*) proporsional terhadap volume (`drawSuperSaiyanAura` & `renderFrame` di `src/video_fx.js`). |
+| **Aura, layar bergetar & sound effect** *(visual & audio reaktif)* | **Lonjakan volume suara melewati ambang batas** (`volume >= threshold`) | Aura `assets/supersaiyan_aura.png` dirender dengan `globalCompositeOperation = "screen"` yang berdenyut mengikuti level volume, kontur wajah (`FACE_OVAL`) berpendar keemasan, canvas digeser acak (*screen shake*), serta sound effect `assets/saiyan.mp3` diputar dan ikut terekam ke video (`drawSuperSaiyanAura` di `src/video_fx.js` & `setPowerUpSfx` di `src/audio_fx.js`). |
 | **Suara berat & bergema** *(efek audio)* | **Mode aura aktif** (`volume >= threshold`) **atau mulut terbuka lebar** (`isMouthOpen`) | Input efek melewati gate `fxInputGain`, dipertebal dengan `BiquadFilterNode` (*lowshelf* `280 Hz`, `+18 dB` + *lowpass* `1400 Hz`), diberi gema lewat `DelayNode` (`0.22 s`, feedback `0.42` + *lowpass* `1200 Hz`) agar ekor gema tetap memudar alami, lalu diseimbangkan oleh `DynamicsCompressorNode` (`setPowerUpAudio` di `src/audio_fx.js`). |
 
 ---
@@ -128,4 +128,5 @@ flowchart LR
 | `assets/goku_base.png` | Ilustrasi rambut mode Base Form | [PNGWing](https://www.pngwing.com/en/free-png-ypslq)|
 | `assets/goku_ssj.png` | Ilustrasi rambut mode Super Saiyan | [PNGWing](https://www.pngwing.com/en/free-png-ypslq)|
 | `assets/supersaiyan_aura.png` | Ilustrasi aura Super Saiyan | [PNGWing](https://www.pngwing.com/en/free-png-zwmnt)|
+| `assets/saiyan.mp3` | Sound effect saat mode Super Saiyan aktif | `[Isi sumber/tautan asal audio]` |
 | `@mediapipe/tasks-vision` & `face_landmarker.task` | Model & WASM deteksi 478 landmark wajah | [MediaPipe Tasks Vision (jsDelivr / Google Storage)](https://developers.google.com/mediapipe/solutions/vision/face_landmarker) |

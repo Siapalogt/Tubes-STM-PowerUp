@@ -90,14 +90,37 @@ export function initAudioFx(stream) {
   compressor.connect(monitorGain);
   monitorGain.connect(audioCtx.destination);
 
-  return {
+  // Jalur sound effect Super Saiyan (terdengar di speaker & ikut terekam ke video)
+  const sfxGain = audioCtx.createGain();
+  sfxGain.gain.value = 0.65;
+  sfxGain.connect(recordDest);
+  sfxGain.connect(audioCtx.destination);
+
+  const fxState = {
     audioCtx,
     analyser,
     dryGain,
     fxInputGain,
     monitorGain,
+    sfxGain,
+    sfxBuffer: null,
+    activeSfxSource: null,
+    isPowerUpHeld: false,
+    holdUntilTime: 0,
+    isFadingOut: false,
+    fadeStopTimer: null,
     processedStream: recordDest.stream
   };
+
+  fetch("./assets/saiyan.mp3")
+    .then((res) => (res.ok ? res.arrayBuffer() : null))
+    .then((buf) => (buf ? audioCtx.decodeAudioData(buf) : null))
+    .then((decoded) => {
+      fxState.sfxBuffer = decoded;
+    })
+    .catch(() => {});
+
+  return fxState;
 }
 
 /**
@@ -124,4 +147,91 @@ export function setPowerUpAudio(fxState, isActive) {
   const now = fxState.audioCtx.currentTime;
   fxState.fxInputGain.gain.setTargetAtTime(isActive ? 1.0 : 0.0, now, 0.04);
   fxState.dryGain.gain.setTargetAtTime(isActive ? 0.25 : 1.0, now, 0.05);
+}
+
+/**
+ * Mengatur siklus hidup mode Super Saiyan dan sound effect (assets/saiyan.mp3):
+ * - Bertahan minimal 1 kali putaran penuh durasi sound effect.
+ * - Looping otomatis selama pengguna masih berteriak.
+ * - Fade out perlahan saat pengguna berhenti berteriak setelah putaran pertama selesai.
+ * @param {Object} fxState - Objek state dari initAudioFx.
+ * @param {boolean} isScreaming - True jika volume suara >= ambang batas.
+ * @returns {boolean} Status aktif mode Super Saiyan saat ini.
+ */
+export function setPowerUpSfx(fxState, isScreaming) {
+  const { audioCtx, sfxGain, sfxBuffer } = fxState;
+  const now = audioCtx.currentTime;
+  const sfxDuration = sfxBuffer ? sfxBuffer.duration : 5.0;
+
+  if (isScreaming) {
+    if (fxState.fadeStopTimer !== null) {
+      clearTimeout(fxState.fadeStopTimer);
+      fxState.fadeStopTimer = null;
+    }
+    fxState.isFadingOut = false;
+
+    if (!fxState.isPowerUpHeld) {
+      fxState.isPowerUpHeld = true;
+      fxState.holdUntilTime = now + sfxDuration;
+    }
+
+    sfxGain.gain.setTargetAtTime(0.65, now, 0.03);
+
+    if (!fxState.activeSfxSource && sfxBuffer) {
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+
+      const src = audioCtx.createBufferSource();
+      src.buffer = sfxBuffer;
+      src.loop = true;
+      src.connect(sfxGain);
+      fxState.activeSfxSource = src;
+      src.onended = () => {
+        if (fxState.activeSfxSource === src) {
+          fxState.activeSfxSource = null;
+        }
+      };
+      src.start();
+    } else if (fxState.activeSfxSource) {
+      fxState.activeSfxSource.loop = true;
+    }
+
+    return true;
+  }
+
+  if (!fxState.isPowerUpHeld) {
+    return false;
+  }
+
+  // Pertahankan minimal 1 putaran penuh sound effect sebelum boleh fade out
+  if (now < fxState.holdUntilTime) {
+    if (fxState.activeSfxSource) {
+      fxState.activeSfxSource.loop = false;
+    }
+    return true;
+  }
+
+  // Putaran minimal selesai dan user sudah tidak berteriak -> mulai fade out perlahan
+  fxState.isPowerUpHeld = false;
+
+  if (fxState.activeSfxSource && !fxState.isFadingOut) {
+    fxState.isFadingOut = true;
+    const activeSrc = fxState.activeSfxSource;
+    activeSrc.loop = false;
+    sfxGain.gain.setTargetAtTime(0.0, now, 0.35);
+
+    fxState.fadeStopTimer = setTimeout(() => {
+      fxState.fadeStopTimer = null;
+      fxState.isFadingOut = false;
+      if (fxState.activeSfxSource === activeSrc) {
+        try {
+          activeSrc.stop();
+        } catch {}
+        fxState.activeSfxSource = null;
+      }
+    }, 1150);
+  }
+
+  return false;
 }

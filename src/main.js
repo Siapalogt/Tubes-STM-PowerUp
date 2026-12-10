@@ -1,6 +1,6 @@
 import { initMediaStream } from "./capture.js";
 import { initFaceLandmarker, detectFace, isMouthOpen } from "./landmark.js";
-import { initAudioFx, getAudioVolume, setPowerUpAudio } from "./audio_fx.js";
+import { initAudioFx, getAudioVolume, setPowerUpAudio, setPowerUpSfx } from "./audio_fx.js";
 import { renderFrame } from "./video_fx.js";
 import { createVideoRecorder } from "./recorder.js";
 
@@ -54,18 +54,29 @@ btnStart.addEventListener("click", async () => {
 
   let frameCount = 0;
   let lastFpsTime = performance.now();
+  let lastFrameTime = lastFpsTime;
   let currentFps = 0;
+  let powerUpLevel = 0;
 
   function loop() {
     const t0 = performance.now();
+    const dt = Math.max(0, t0 - lastFrameTime);
+    lastFrameTime = t0;
 
     const landmarks = detectFace(faceLandmarker, video, t0);
     const volume = getAudioVolume(audioFx.analyser);
     const loudVoice = volume >= threshold;
     const mouthWide = isMouthOpen(landmarks);
 
-    // Efek audio aktif saat suara keras ATAU mulut terbuka lebar
-    setPowerUpAudio(audioFx, loudVoice || mouthWide);
+    // Sound effect Super Saiyan bertahan minimal 1 putaran penuh & looping selama masih teriak
+    const isSuperSaiyanActive = setPowerUpSfx(audioFx, loudVoice);
+    // Efek suara berat & echo aktif selama mode Super Saiyan atau mulut terbuka lebar
+    setPowerUpAudio(audioFx, isSuperSaiyanActive || mouthWide);
+
+    // Transisi naik cepat saat aktif, lalu fade out perlahan (~1.2 detik) saat berhenti
+    powerUpLevel = isSuperSaiyanActive
+      ? Math.min(1, powerUpLevel + dt / 180)
+      : Math.max(0, powerUpLevel - dt / 1200);
 
     const latencyMs = performance.now() - t0;
     frameCount++;
@@ -75,7 +86,7 @@ btnStart.addEventListener("click", async () => {
       lastFpsTime = t0;
     }
 
-    renderFrame(ctx, video, landmarks, volume, loudVoice, currentFps, latencyMs);
+    renderFrame(ctx, video, landmarks, volume, powerUpLevel, currentFps, latencyMs);
     requestAnimationFrame(loop);
   }
 
