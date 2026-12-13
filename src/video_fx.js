@@ -229,7 +229,7 @@ function drawGokuHair(ctx, forehead, faceWidth, angle, powerUpLevel, style) {
  * @param {number} formLevel - Level transformasi aktif (1: Super Saiyan, 2: Super Saiyan God).
  * @param {number} charge - Progres pengisian energi naik ke Level 2 (0.0 - 1.0).
  */
-export function renderFrame(ctx, video, landmarks, volume, powerUp, fps, latencyMs, formLevel = 1, charge = 0) {
+export function renderFrame(ctx, video, landmarks, volume, powerUp, fps, latencyMs, formLevel = 1, charge = 0, holdRatio = 0) {
   const powerUpLevel = typeof powerUp === "number" ? Math.max(0, Math.min(1, powerUp)) : (powerUp ? 1 : 0);
   const style = getFormStyle(formLevel);
   const { width, height } = ctx.canvas;
@@ -311,28 +311,42 @@ export function renderFrame(ctx, video, landmarks, volume, powerUp, fps, latency
       ? "POWER DOWN..."
       : "BASE FORM";
 
-  const showChargeBar = powerUpLevel > 0.01 && formLevel === 1 && charge > 0;
+  const showLevel1Bar = powerUpLevel > 0.01 && formLevel === 1 && charge > 0;
+  const showLevel2Bar = powerUpLevel >= 0.95 && formLevel >= 2;
+  const showBar = showLevel1Bar || showLevel2Bar;
+
   ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
-  ctx.fillRect(12, 12, 410, showChargeBar ? 48 : 34);
+  ctx.fillRect(12, 12, 485, showBar ? 48 : 34);
   ctx.fillStyle = powerUpLevel > 0.01 ? style.hudColor : "#f8fafc";
   ctx.font = "bold 13px monospace";
   ctx.fillText(
-    `FPS: ${fps} | Latensi: ${latencyMs.toFixed(1)} ms | ${hudStatus}`,
+    `FPS: ${fps} | Latensi: ${latencyMs.toFixed(1)} ms | Vol: ${Math.round(volume)} | ${hudStatus}`,
     22,
     33
   );
 
-  if (showChargeBar) {
+  if (showBar) {
     const barX = 22;
     const barY = 44;
-    const barW = 390;
+    const barW = 465;
     const barH = 6;
     ctx.fillStyle = "rgba(148, 163, 184, 0.3)";
     ctx.fillRect(barX, barY, barW, barH);
-    const grad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
-    grad.addColorStop(0, "#facc15");
-    grad.addColorStop(1, "#ef4444");
-    ctx.fillStyle = grad;
-    ctx.fillRect(barX, barY, barW * Math.min(1, charge), barH);
+
+    if (showLevel1Bar) {
+      const grad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+      grad.addColorStop(0, "#facc15");
+      grad.addColorStop(1, "#ef4444");
+      ctx.fillStyle = grad;
+      ctx.fillRect(barX, barY, barW * Math.min(1, charge), barH);
+    } else {
+      // Level 2 Hybrid: tampilkan sisa durasi minimal 5 detik; jika berlanjut karena masih teriak, penuh berdenyut
+      const ratio = holdRatio > 0 ? holdRatio : 1;
+      const grad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+      grad.addColorStop(0, "#ef4444");
+      grad.addColorStop(1, "#fb923c");
+      ctx.fillStyle = grad;
+      ctx.fillRect(barX, barY, barW * Math.min(1, ratio), barH);
+    }
   }
 }

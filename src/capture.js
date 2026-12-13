@@ -6,7 +6,11 @@
 export async function initMediaStream(videoElement) {
   const stream = await navigator.mediaDevices.getUserMedia({
     video: { width: 640, height: 480, facingMode: "user" },
-    audio: { echoCancellation: true, noiseSuppression: true }
+    audio: {
+      echoCancellation: true,
+      noiseSuppression: false,
+      autoGainControl: false
+    }
   });
 
   videoElement.srcObject = stream;

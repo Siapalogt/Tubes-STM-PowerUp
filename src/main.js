@@ -35,6 +35,7 @@ btnStart.addEventListener("click", async () => {
       audioFx.audioCtx.resume().catch(() => {});
     }
     audioFx.monitorGain.gain.value = monitorCheckbox.checked ? 0.8 : 0.0;
+    audioFx.sfxSpeakerGain.gain.value = monitorCheckbox.checked ? 0.55 : 0.25;
   });
 
   btnRecStart.disabled = false;
@@ -58,6 +59,8 @@ btnStart.addEventListener("click", async () => {
   let currentFps = 0;
   let powerUpLevel = 0;
   let activeVisualForm = 1;
+  let isSustainingScream = false;
+  let screamGraceMs = 0;
 
   function loop() {
     const t0 = performance.now();
@@ -66,11 +69,27 @@ btnStart.addEventListener("click", async () => {
 
     const landmarks = detectFace(faceLandmarker, video, t0);
     const volume = getAudioVolume(audioFx.analyser);
-    const loudVoice = volume >= threshold;
+
+    // Histeresis + jeda napas: Level 1 lebih toleran (0.45x) untuk pengisian sustain,
+    // Level 2 sedikit lebih tegas (0.65x) agar setelah 5 detik minimal mudah fade out saat diam
+    const sustainFactor = audioFx.currentLevel >= 2 ? 0.65 : 0.45;
+    const sustainThreshold = Math.max(audioFx.currentLevel >= 2 ? 8 : 5, threshold * sustainFactor);
+    const canSustain = isSustainingScream || audioFx.currentLevel > 0;
+    if (volume >= threshold || (canSustain && volume >= sustainThreshold)) {
+      isSustainingScream = true;
+      screamGraceMs = audioFx.currentLevel >= 2 ? 500 : 800;
+    } else if (screamGraceMs > 0) {
+      screamGraceMs = Math.max(0, screamGraceMs - dt);
+      if (screamGraceMs === 0) {
+        isSustainingScream = false;
+      }
+    }
+
+    const loudVoice = isSustainingScream;
     const mouthWide = isMouthOpen(landmarks);
 
-    // Sistem level (0: Base, 1: Super Saiyan, 2: Super Saiyan God) & siklus sound effect
-    const { level, charge } = setPowerUpSfx(audioFx, loudVoice, dt, volume);
+    // Sistem level hybrid (0: Base, 1: Super Saiyan, 2: Super Saiyan God) & siklus sound effect
+    const { level, charge, holdRatio } = setPowerUpSfx(audioFx, loudVoice, dt, volume);
     // Efek suara berat & echo aktif selama mode transformasi atau mulut terbuka lebar
     setPowerUpAudio(audioFx, level > 0 || mouthWide);
 
@@ -89,7 +108,7 @@ btnStart.addEventListener("click", async () => {
       lastFpsTime = t0;
     }
 
-    renderFrame(ctx, video, landmarks, volume, powerUpLevel, currentFps, latencyMs, activeVisualForm, charge);
+    renderFrame(ctx, video, landmarks, volume, powerUpLevel, currentFps, latencyMs, activeVisualForm, charge, holdRatio);
     requestAnimationFrame(loop);
   }
 

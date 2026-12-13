@@ -90,11 +90,19 @@ export function initAudioFx(stream) {
   compressor.connect(monitorGain);
   monitorGain.connect(audioCtx.destination);
 
-  // Jalur sound effect Super Saiyan (terdengar di speaker & ikut terekam ke video)
+  // Jalur sound effect Super Saiyan (dipisah antara rekaman & speaker agar AEC tidak memotong suara mic)
   const sfxGain = audioCtx.createGain();
-  sfxGain.gain.value = 0.65;
-  sfxGain.connect(recordDest);
-  sfxGain.connect(audioCtx.destination);
+  sfxGain.gain.value = 1.0;
+
+  const sfxRecordGain = audioCtx.createGain();
+  sfxRecordGain.gain.value = 0.55;
+  sfxGain.connect(sfxRecordGain);
+  sfxRecordGain.connect(recordDest);
+
+  const sfxSpeakerGain = audioCtx.createGain();
+  sfxSpeakerGain.gain.value = 0.25;
+  sfxGain.connect(sfxSpeakerGain);
+  sfxSpeakerGain.connect(audioCtx.destination);
 
   const fxState = {
     audioCtx,
@@ -103,11 +111,14 @@ export function initAudioFx(stream) {
     fxInputGain,
     monitorGain,
     sfxGain,
+    sfxSpeakerGain,
     sfxBuffers: { 1: null, 2: null },
     activeSfxSource: null,
     currentLevel: 0,
     charge: 0,
     holdUntilTime: 0,
+    holdDuration: 5.0,
+    cooldownUntilTime: 0,
     isFadingOut: false,
     fadeStopTimer: null,
     processedStream: recordDest.stream
@@ -130,18 +141,32 @@ export function initAudioFx(stream) {
 }
 
 /**
- * Menghitung rata-rata amplitudo volume suara dari mikrofon (skala 0 - 255).
+ * Menghitung intensitas volume suara vokal dari mikrofon (skala 0 - 255).
+ * Menggabungkan energi frekuensi vokal (~0 - 6.7 kHz) dan RMS domain waktu
+ * agar teriakan panjang/sustain ("aaaaaaaa") terbaca stabil tanpa turun.
  * @param {AnalyserNode} analyser - Node analyser Web Audio API.
- * @returns {number} Nilai rata-rata volume saat ini.
+ * @returns {number} Nilai volume saat ini (0 - 255).
  */
 export function getAudioVolume(analyser) {
-  const dataArray = new Uint8Array(analyser.frequencyBinCount);
-  analyser.getByteFrequencyData(dataArray);
-  let sum = 0;
-  for (let i = 0; i < dataArray.length; i++) {
-    sum += dataArray[i];
+  const freqData = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(freqData);
+  const vocalBins = Math.min(36, freqData.length);
+  let freqSum = 0;
+  for (let i = 1; i < vocalBins; i++) {
+    freqSum += freqData[i];
   }
-  return sum / dataArray.length;
+  const vocalAvg = freqSum / Math.max(1, vocalBins - 1);
+
+  const timeData = new Uint8Array(analyser.fftSize);
+  analyser.getByteTimeDomainData(timeData);
+  let sqSum = 0;
+  for (let i = 0; i < timeData.length; i++) {
+    const norm = (timeData[i] - 128) / 128;
+    sqSum += norm * norm;
+  }
+  const rmsScaled = Math.min(255, Math.sqrt(sqSum / timeData.length) * 260);
+
+  return 0.65 * vocalAvg + 0.35 * rmsScaled;
 }
 
 /**
@@ -185,42 +210,54 @@ function startSfxBuffer(fxState, level) {
 }
 
 /**
- * Mengatur sistem level (0: Base, 1: Super Saiyan, 2: Super Saiyan God) beserta sound effect:
- * - Level 1 & Level 2 bertahan minimal 1 kali putaran penuh sound effect.
- * - Looping otomatis selama pengguna masih berteriak.
- * - Naik ke Level 2 (Super Saiyan God) saat teriakan mengisi penuh bar energi.
- * - Fade out perlahan saat pengguna berhenti berteriak setelah putaran minimal selesai.
+ * Mengatur sistem level hybrid (0: Base, 1: Super Saiyan, 2: Super Saiyan God) beserta sound effect:
+ * - Level 1: bertahan minimal 1 putaran saiyan.mp3, looping saat teriak, mengisi bar menuju Level 2.
+ * - Level 2 (Hybrid): bertahan otomatis minimal 1 putaran supersaiyangod.mp3 (~5 detik), lalu tetap
+ *   berlanjut (looping) selama pengguna masih berteriak, dan fade out perlahan saat pengguna diam.
+ * - Cooldown singkat (~1 detik) saat power down agar tidak langsung terpicu ulang saat transisi.
  * @param {Object} fxState - Objek state dari initAudioFx.
- * @param {boolean} isScreaming - True jika volume suara >= ambang batas.
+ * @param {boolean} isScreaming - True jika suara melewati ambang teriak/sustain.
  * @param {number} dtMs - Delta waktu antarframe dalam milidetik.
  * @param {number} volume - Tingkat volume mikrofon saat ini.
- * @returns {{ level: number, charge: number }} Level transformasi aktif dan progres pengisian.
+ * @returns {{ level: number, charge: number, holdRatio: number }} Status level, progres charge, dan sisa hold minimal.
  */
 export function setPowerUpSfx(fxState, isScreaming, dtMs = 16.6, volume = 0) {
   const { audioCtx, sfxGain, sfxBuffers } = fxState;
   const now = audioCtx.currentTime;
   const durationFor = (lvl) => (sfxBuffers[lvl] ? sfxBuffers[lvl].duration : 5.0);
+  const getHoldRatio = () => {
+    if (fxState.currentLevel === 0) return 0;
+    const remaining = Math.max(0, fxState.holdUntilTime - now);
+    return Math.min(1, remaining / Math.max(0.1, fxState.holdDuration));
+  };
 
   if (isScreaming) {
+    // Tunggu cooldown power-down selesai sebelum masuk Level 1 lagi dari Base Form
+    if (fxState.currentLevel === 0 && now < fxState.cooldownUntilTime) {
+      return { level: 0, charge: 0, holdRatio: 0 };
+    }
+
     if (fxState.fadeStopTimer !== null) {
       clearTimeout(fxState.fadeStopTimer);
       fxState.fadeStopTimer = null;
     }
     fxState.isFadingOut = false;
-    sfxGain.gain.setTargetAtTime(0.65, now, 0.03);
+    sfxGain.gain.setTargetAtTime(1.0, now, 0.03);
 
     if (fxState.currentLevel === 0) {
       fxState.currentLevel = 1;
       fxState.charge = 0;
-      fxState.holdUntilTime = now + durationFor(1);
+      fxState.holdDuration = durationFor(1);
+      fxState.holdUntilTime = now + fxState.holdDuration;
       startSfxBuffer(fxState, 1);
     } else if (fxState.currentLevel === 1) {
       const loudnessBoost = 1 + Math.min(0.45, Math.max(0, (volume - 35) * 0.01));
-      fxState.charge = Math.min(1, fxState.charge + (dtMs / 4500) * loudnessBoost);
+      fxState.charge = Math.min(1, fxState.charge + (dtMs / 3500) * loudnessBoost);
 
       if (fxState.charge >= 1) {
         fxState.currentLevel = 2;
-        fxState.holdUntilTime = now + durationFor(2);
+        fxState.holdDuration = durationFor(2);
+        fxState.holdUntilTime = now + fxState.holdDuration;
         startSfxBuffer(fxState, 2);
       } else if (!fxState.activeSfxSource && sfxBuffers[1]) {
         startSfxBuffer(fxState, 1);
@@ -235,12 +272,12 @@ export function setPowerUpSfx(fxState, isScreaming, dtMs = 16.6, volume = 0) {
       }
     }
 
-    return { level: fxState.currentLevel, charge: fxState.charge };
+    return { level: fxState.currentLevel, charge: fxState.charge, holdRatio: getHoldRatio() };
   }
 
   if (fxState.currentLevel === 0) {
     fxState.charge = Math.max(0, fxState.charge - dtMs / 2500);
-    return { level: 0, charge: fxState.charge };
+    return { level: 0, charge: fxState.charge, holdRatio: 0 };
   }
 
   // Pertahankan minimal 1 putaran penuh sound effect level saat ini sebelum boleh fade out
@@ -248,12 +285,13 @@ export function setPowerUpSfx(fxState, isScreaming, dtMs = 16.6, volume = 0) {
     if (fxState.activeSfxSource) {
       fxState.activeSfxSource.loop = false;
     }
-    return { level: fxState.currentLevel, charge: fxState.charge };
+    return { level: fxState.currentLevel, charge: fxState.charge, holdRatio: getHoldRatio() };
   }
 
-  // Putaran minimal selesai dan user sudah tidak berteriak -> mulai fade out perlahan
+  // Putaran minimal selesai dan user sudah tidak berteriak -> mulai fade out perlahan + cooldown 1s
   fxState.currentLevel = 0;
   fxState.charge = 0;
+  fxState.cooldownUntilTime = now + 1.0;
 
   if (fxState.activeSfxSource && !fxState.isFadingOut) {
     fxState.isFadingOut = true;
@@ -273,5 +311,5 @@ export function setPowerUpSfx(fxState, isScreaming, dtMs = 16.6, volume = 0) {
     }, 1150);
   }
 
-  return { level: 0, charge: 0 };
+  return { level: 0, charge: 0, holdRatio: 0 };
 }
