@@ -51,5 +51,5 @@ export function isMouthOpen(landmarks) {
 
   const mouthGap = Math.abs(lowerLip.y - upperLip.y);
   const faceHeight = Math.abs(chin.y - forehead.y) || 1;
-  return mouthGap / faceHeight > 0.065;
+  return mouthGap / faceHeight > 0.08;
 }

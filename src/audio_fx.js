@@ -15,6 +15,10 @@ export function initAudioFx(stream) {
   const analyser = audioCtx.createAnalyser();
   analyser.fftSize = 256;
 
+  // Penguat awal mikrofon agar suara pengguna selalu lebih dominan dibanding sound effect aura
+  const micGain = audioCtx.createGain();
+  micGain.gain.value = 1.45;
+
   // Jalur suara normal (dry)
   const dryGain = audioCtx.createGain();
   dryGain.gain.value = 1.0;
@@ -61,8 +65,9 @@ export function initAudioFx(stream) {
 
   // Routing node audio
   source.connect(analyser);
-  source.connect(dryGain);
-  source.connect(fxInputGain);
+  source.connect(micGain);
+  micGain.connect(dryGain);
+  micGain.connect(fxInputGain);
 
   fxInputGain.connect(bassFilter);
   bassFilter.connect(warmFilter);
@@ -90,18 +95,22 @@ export function initAudioFx(stream) {
   compressor.connect(monitorGain);
   monitorGain.connect(audioCtx.destination);
 
-  // Jalur sound effect Super Saiyan (dipisah antara rekaman & speaker agar AEC tidak memotong suara mic)
+  // Jalur sound effect Super Saiyan dengan audio ducking otomatis saat user berbicara/teriak
   const sfxGain = audioCtx.createGain();
   sfxGain.gain.value = 1.0;
 
+  const sfxDuckGain = audioCtx.createGain();
+  sfxDuckGain.gain.value = 1.0;
+  sfxGain.connect(sfxDuckGain);
+
   const sfxRecordGain = audioCtx.createGain();
-  sfxRecordGain.gain.value = 0.55;
-  sfxGain.connect(sfxRecordGain);
+  sfxRecordGain.gain.value = 0.24;
+  sfxDuckGain.connect(sfxRecordGain);
   sfxRecordGain.connect(recordDest);
 
   const sfxSpeakerGain = audioCtx.createGain();
-  sfxSpeakerGain.gain.value = 0.25;
-  sfxGain.connect(sfxSpeakerGain);
+  sfxSpeakerGain.gain.value = 0.12;
+  sfxDuckGain.connect(sfxSpeakerGain);
   sfxSpeakerGain.connect(audioCtx.destination);
 
   const fxState = {
@@ -111,6 +120,7 @@ export function initAudioFx(stream) {
     fxInputGain,
     monitorGain,
     sfxGain,
+    sfxDuckGain,
     sfxSpeakerGain,
     sfxBuffers: { 1: null, 2: null },
     activeSfxSource: null,
@@ -177,7 +187,20 @@ export function getAudioVolume(analyser) {
 export function setPowerUpAudio(fxState, isActive) {
   const now = fxState.audioCtx.currentTime;
   fxState.fxInputGain.gain.setTargetAtTime(isActive ? 1.0 : 0.0, now, 0.04);
-  fxState.dryGain.gain.setTargetAtTime(isActive ? 0.25 : 1.0, now, 0.05);
+  fxState.dryGain.gain.setTargetAtTime(isActive ? 0.35 : 1.0, now, 0.05);
+}
+
+/**
+ * Mengecilkan volume sound effect aura secara halus (audio ducking) saat pengguna
+ * berbicara atau berteriak agar suara pengguna tetap lebih jelas dan dominan.
+ * @param {Object} fxState - Objek state dari initAudioFx.
+ * @param {boolean} isVoicePresent - True jika suara pengguna sedang terdeteksi.
+ */
+export function setSfxDucking(fxState, isVoicePresent) {
+  const now = fxState.audioCtx.currentTime;
+  const target = isVoicePresent ? 0.32 : 1.0;
+  const timeConstant = isVoicePresent ? 0.06 : 0.25;
+  fxState.sfxDuckGain.gain.setTargetAtTime(target, now, timeConstant);
 }
 
 function startSfxBuffer(fxState, level) {
@@ -212,8 +235,8 @@ function startSfxBuffer(fxState, level) {
 /**
  * Mengatur sistem level hybrid (0: Base, 1: Super Saiyan, 2: Super Saiyan God) beserta sound effect:
  * - Level 1: bertahan minimal 1 putaran saiyan.mp3, looping saat teriak, mengisi bar menuju Level 2.
- * - Level 2 (Hybrid): bertahan otomatis minimal 1 putaran supersaiyangod.mp3 (~5 detik), lalu tetap
- *   berlanjut (looping) selama pengguna masih berteriak, dan fade out perlahan saat pengguna diam.
+ * - Level 2 (Hybrid): durasi penuh (~5 detik) terus di-reset selama pengguna masih berteriak,
+ *   dan baru mulai berkurang hingga habis lalu fade out perlahan ketika pengguna berhenti teriak.
  * - Cooldown singkat (~1 detik) saat power down agar tidak langsung terpicu ulang saat transisi.
  * @param {Object} fxState - Objek state dari initAudioFx.
  * @param {boolean} isScreaming - True jika suara melewati ambang teriak/sustain.
@@ -265,6 +288,9 @@ export function setPowerUpSfx(fxState, isScreaming, dtMs = 16.6, volume = 0) {
         fxState.activeSfxSource.loop = true;
       }
     } else if (fxState.currentLevel === 2) {
+      // Selama pengguna masih berteriak, reset durasi Level 2 agar bar tetap penuh 100%
+      fxState.holdDuration = durationFor(2);
+      fxState.holdUntilTime = now + fxState.holdDuration;
       if (!fxState.activeSfxSource && sfxBuffers[2]) {
         startSfxBuffer(fxState, 2);
       } else if (fxState.activeSfxSource) {
@@ -280,9 +306,15 @@ export function setPowerUpSfx(fxState, isScreaming, dtMs = 16.6, volume = 0) {
     return { level: 0, charge: fxState.charge, holdRatio: 0 };
   }
 
-  // Pertahankan minimal 1 putaran penuh sound effect level saat ini sebelum boleh fade out
+  // Pertahankan selama sisa durasi hold masih ada (bar Level 2 mulai turun saat user berhenti teriak)
   if (now < fxState.holdUntilTime) {
-    if (fxState.activeSfxSource) {
+    if (fxState.currentLevel === 2) {
+      if (!fxState.activeSfxSource && sfxBuffers[2]) {
+        startSfxBuffer(fxState, 2);
+      } else if (fxState.activeSfxSource) {
+        fxState.activeSfxSource.loop = true;
+      }
+    } else if (fxState.activeSfxSource) {
       fxState.activeSfxSource.loop = false;
     }
     return { level: fxState.currentLevel, charge: fxState.charge, holdRatio: getHoldRatio() };

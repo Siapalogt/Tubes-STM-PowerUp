@@ -1,6 +1,6 @@
 import { initMediaStream } from "./capture.js";
 import { initFaceLandmarker, detectFace, isMouthOpen } from "./landmark.js";
-import { initAudioFx, getAudioVolume, setPowerUpAudio, setPowerUpSfx } from "./audio_fx.js";
+import { initAudioFx, getAudioVolume, setPowerUpAudio, setPowerUpSfx, setSfxDucking } from "./audio_fx.js";
 import { renderFrame } from "./video_fx.js";
 import { createVideoRecorder } from "./recorder.js";
 
@@ -35,7 +35,7 @@ btnStart.addEventListener("click", async () => {
       audioFx.audioCtx.resume().catch(() => {});
     }
     audioFx.monitorGain.gain.value = monitorCheckbox.checked ? 0.8 : 0.0;
-    audioFx.sfxSpeakerGain.gain.value = monitorCheckbox.checked ? 0.55 : 0.25;
+    audioFx.sfxSpeakerGain.gain.value = monitorCheckbox.checked ? 0.28 : 0.12;
   });
 
   btnRecStart.disabled = false;
@@ -61,6 +61,7 @@ btnStart.addEventListener("click", async () => {
   let activeVisualForm = 1;
   let isSustainingScream = false;
   let screamGraceMs = 0;
+  let mouthFxGraceMs = 0;
 
   function loop() {
     const t0 = performance.now();
@@ -88,10 +89,21 @@ btnStart.addEventListener("click", async () => {
     const loudVoice = isSustainingScream;
     const mouthWide = isMouthOpen(landmarks);
 
-    // Sistem level hybrid (0: Base, 1: Super Saiyan, 2: Super Saiyan God) & siklus sound effect
+    // Pemicu 1 (Suara): Sistem level hybrid (0: Base, 1: Super Saiyan, 2: Super Saiyan God) & SFX aura
     const { level, charge, holdRatio } = setPowerUpSfx(audioFx, loudVoice, dt, volume);
-    // Efek suara berat & echo aktif selama mode transformasi atau mulut terbuka lebar
-    setPowerUpAudio(audioFx, level > 0 || mouthWide);
+
+    // Audio ducking: kecilkan suara aura secara halus saat pengguna berbicara / berteriak
+    const isSpeaking = volume >= Math.max(8, threshold * 0.45);
+    setSfxDucking(audioFx, isSpeaking);
+
+    // Pemicu 2 (Ekspresi Wajah - Mulut Terbuka Lebar): Efek suara berat & bergema
+    if (mouthWide) {
+      mouthFxGraceMs = 200;
+    } else if (mouthFxGraceMs > 0) {
+      mouthFxGraceMs = Math.max(0, mouthFxGraceMs - dt);
+    }
+    const voiceFxActive = mouthFxGraceMs > 0;
+    setPowerUpAudio(audioFx, voiceFxActive);
 
     if (level > 0) {
       activeVisualForm = level;
@@ -108,7 +120,19 @@ btnStart.addEventListener("click", async () => {
       lastFpsTime = t0;
     }
 
-    renderFrame(ctx, video, landmarks, volume, powerUpLevel, currentFps, latencyMs, activeVisualForm, charge, holdRatio);
+    renderFrame(
+      ctx,
+      video,
+      landmarks,
+      volume,
+      powerUpLevel,
+      currentFps,
+      latencyMs,
+      activeVisualForm,
+      charge,
+      holdRatio,
+      voiceFxActive
+    );
     requestAnimationFrame(loop);
   }
 

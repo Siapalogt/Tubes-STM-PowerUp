@@ -229,7 +229,19 @@ function drawGokuHair(ctx, forehead, faceWidth, angle, powerUpLevel, style) {
  * @param {number} formLevel - Level transformasi aktif (1: Super Saiyan, 2: Super Saiyan God).
  * @param {number} charge - Progres pengisian energi naik ke Level 2 (0.0 - 1.0).
  */
-export function renderFrame(ctx, video, landmarks, volume, powerUp, fps, latencyMs, formLevel = 1, charge = 0, holdRatio = 0) {
+export function renderFrame(
+  ctx,
+  video,
+  landmarks,
+  volume,
+  powerUp,
+  fps,
+  latencyMs,
+  formLevel = 1,
+  charge = 0,
+  holdRatio = 0,
+  voiceFxActive = false
+) {
   const powerUpLevel = typeof powerUp === "number" ? Math.max(0, Math.min(1, powerUp)) : (powerUp ? 1 : 0);
   const style = getFormStyle(formLevel);
   const { width, height } = ctx.canvas;
@@ -315,12 +327,14 @@ export function renderFrame(ctx, video, landmarks, volume, powerUp, fps, latency
   const showLevel2Bar = powerUpLevel >= 0.95 && formLevel >= 2;
   const showBar = showLevel1Bar || showLevel2Bar;
 
+  const hudWidth = voiceFxActive ? 585 : 485;
   ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
-  ctx.fillRect(12, 12, 485, showBar ? 48 : 34);
+  ctx.fillRect(12, 12, hudWidth, showBar ? 48 : 34);
   ctx.fillStyle = powerUpLevel > 0.01 ? style.hudColor : "#f8fafc";
   ctx.font = "bold 13px monospace";
+  const voiceBadge = voiceFxActive ? " | VOICE FX" : "";
   ctx.fillText(
-    `FPS: ${fps} | Latensi: ${latencyMs.toFixed(1)} ms | Vol: ${Math.round(volume)} | ${hudStatus}`,
+    `FPS: ${fps} | Latensi: ${latencyMs.toFixed(1)} ms | Vol: ${Math.round(volume)} | ${hudStatus}${voiceBadge}`,
     22,
     33
   );
@@ -328,7 +342,7 @@ export function renderFrame(ctx, video, landmarks, volume, powerUp, fps, latency
   if (showBar) {
     const barX = 22;
     const barY = 44;
-    const barW = 465;
+    const barW = hudWidth - 20;
     const barH = 6;
     ctx.fillStyle = "rgba(148, 163, 184, 0.3)";
     ctx.fillRect(barX, barY, barW, barH);
@@ -340,13 +354,12 @@ export function renderFrame(ctx, video, landmarks, volume, powerUp, fps, latency
       ctx.fillStyle = grad;
       ctx.fillRect(barX, barY, barW * Math.min(1, charge), barH);
     } else {
-      // Level 2 Hybrid: tampilkan sisa durasi minimal 5 detik; jika berlanjut karena masih teriak, penuh berdenyut
-      const ratio = holdRatio > 0 ? holdRatio : 1;
+      // Level 2: tetap penuh 100% selama masih berteriak, dan mulai turun hingga habis saat diam
       const grad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
       grad.addColorStop(0, "#ef4444");
       grad.addColorStop(1, "#fb923c");
       ctx.fillStyle = grad;
-      ctx.fillRect(barX, barY, barW * Math.min(1, ratio), barH);
+      ctx.fillRect(barX, barY, barW * Math.max(0, Math.min(1, holdRatio)), barH);
     }
   }
 }
