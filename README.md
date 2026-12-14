@@ -7,7 +7,6 @@
 Pengguna melihat tampilan webcam dirinya dengan efek aura yang bereaksi langsung terhadap suara dari mikrofon. Saat pengguna bersuara keras atau berteriak, muncul ilustrasi rambut kuning menyala di atas kepala beserta pendaran cahaya di sekitar wajah. Pada volume tertentu, layar ikut bergetar ringan dan suara pengguna berubah menjadi lebih berat serta bergema. Seluruh tampilan visual dan efek suara tersebut dapat direkam dan diunduh langsung menjadi file video.
 
 ![Demo PowerUp Filter Mode Aura](./assets/demo.gif)
-*(Ganti atau tambahkan file `assets/demo.gif` dari hasil rekaman demo aplikasi)*
 
 ---
 
