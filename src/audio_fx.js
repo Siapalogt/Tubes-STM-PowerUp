@@ -276,6 +276,9 @@ export function setPowerUpSfx(fxState, isScreaming, dtMs = 16.6, volume = 0) {
     } else if (fxState.currentLevel === 1) {
       const loudnessBoost = 1 + Math.min(0.45, Math.max(0, (volume - 35) * 0.01));
       fxState.charge = Math.min(1, fxState.charge + (dtMs / 3500) * loudnessBoost);
+      // Selama masih berteriak di Level 1, perpanjang buffer tahan minimal 2.5 detik ke depan
+      // agar berhenti sebentar untuk tarik napas tidak membuat Level 1 langsung shutdown
+      fxState.holdUntilTime = Math.max(fxState.holdUntilTime, now + 2.5);
 
       if (fxState.charge >= 1) {
         fxState.currentLevel = 2;
@@ -306,16 +309,13 @@ export function setPowerUpSfx(fxState, isScreaming, dtMs = 16.6, volume = 0) {
     return { level: 0, charge: fxState.charge, holdRatio: 0 };
   }
 
-  // Pertahankan selama sisa durasi hold masih ada (bar Level 2 mulai turun saat user berhenti teriak)
+  // Pertahankan selama sisa durasi hold masih ada (jeda napas Level 1 & hitungan mundur Level 2)
   if (now < fxState.holdUntilTime) {
-    if (fxState.currentLevel === 2) {
-      if (!fxState.activeSfxSource && sfxBuffers[2]) {
-        startSfxBuffer(fxState, 2);
-      } else if (fxState.activeSfxSource) {
-        fxState.activeSfxSource.loop = true;
-      }
+    const activeLvl = fxState.currentLevel;
+    if (!fxState.activeSfxSource && sfxBuffers[activeLvl]) {
+      startSfxBuffer(fxState, activeLvl);
     } else if (fxState.activeSfxSource) {
-      fxState.activeSfxSource.loop = false;
+      fxState.activeSfxSource.loop = true;
     }
     return { level: fxState.currentLevel, charge: fxState.charge, holdRatio: getHoldRatio() };
   }
