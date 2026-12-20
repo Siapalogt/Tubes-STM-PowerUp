@@ -34,3 +34,6 @@ Desktop.ini
 # Hasil rekaman uji coba lokal
 *.webm
 *.mp4
+
+# Laporan
+report.pdf

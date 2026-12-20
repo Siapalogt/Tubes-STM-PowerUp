@@ -81,13 +81,14 @@ flowchart LR
 
 ## Tabel FPS & Latensi
 
-*(Isi dengan hasil pengukuran aktual dari HUD di pojok kiri atas canvas pada perangkat Anda)*
+Pengukuran diambil langsung dari HUD performa pada resolusi canvas `640 × 480` menggunakan Google Chrome pada Windows 11.
 
-| Kondisi Pengujian | Resolusi Canvas | FPS Terukur | Latensi Pemrosesan (`ms`) | Keterangan Perangkat / Browser |
+| Kondisi Pengujian | Resolusi Canvas | FPS Terukur (Sampel HUD) | Latensi Pemrosesan (`ms`) | Keterangan Perangkat / Browser |
 | :--- | :---: | :---: | :---: | :--- |
-| Mode Base Form (diam) | `640 × 480` | `[Isi FPS]` | `[Isi ms]` | `[Mis. Chrome / Windows / Laptop ...]` |
-| Mode Super Saiyan (teriak + aura + shake) | `640 × 480` | `[Isi FPS]` | `[Isi ms]` | `[Mis. Chrome / Windows / Laptop ...]` |
-| Saat Perekaman Aktif (`MediaRecorder`) | `640 × 480` | `[Isi FPS]` | `[Isi ms]` | `[Mis. Chrome / Windows / Laptop ...]` |
+| Mode Base Form (diam) | `640 × 480` | `58–60 FPS` *(60 FPS)* | `14.5–16.0 ms` *(15.8 ms)* | Laptop Windows 11 / Google Chrome |
+| Level 1 Super Saiyan (teriak + aura + shake + SFX) | `640 × 480` | `51–60 FPS` *(57 FPS)* | `13.9–21.3 ms` *(14.8 ms)* | Laptop Windows 11 / Google Chrome |
+| Level 2 Super Saiyan God (rambut & aura merah + SFX) | `640 × 480` | `44–60 FPS` *(59 FPS)* | `14.3–25.0 ms` *(14.4 ms)* | Laptop Windows 11 / Google Chrome |
+| Saat Perekaman Aktif (`MediaRecorder` `vp9,opus`) | `640 × 480` | `53–60 FPS` *(58 FPS)* | `14.4–21.3 ms` *(14.5 ms)* | Laptop Windows 11 / Google Chrome |
 
 ---
 
@@ -97,7 +98,9 @@ flowchart LR
 | :---: | :--- | :--- | :--- |
 | 1 | `26/11/2026` | Penentuan ide aplikasi (*PowerUp: Filter Mode Aura Berbasis Suara*), perancangan konsep efek & pemicu suara-visual, serta rancangan pipeline. | Konsep filter aura & daftar modul siap diimplementasikan. |
 | 2 | `03/12/2026` | First commit struktur awal proyek (`src/`, `index.html`, `package.json`) untuk integrasi webcam/mic, MediaPipe `FaceLandmarker`, Web Audio API, dan `MediaRecorder`. | Pipeline dasar kamera, deteksi wajah, efek audio, dan perekaman berjalan untuk pengujian awal. |
-| 3 | `10/12/2026` | Penambahan aset rambut Goku & aura Super Saiyan (`assets/`), perbaikan latar transparan aura dan garis artefak rambut base, penyesuaian posisi rambut Base & SSJ (`HAIR_LAYOUT`), serta penyusunan `README.md`. | Efek visual mode Base Form & Super Saiyan selaras dengan wajah dan aura tampil bersih; dokumentasi diperbarui. |
+| 3 | `10/12/2026` | Penambahan aset rambut Goku & aura Super Saiyan (`assets/`), pembersihan latar transparan aura & garis artefak rambut base, penyetelan posisi `HAIR_LAYOUT`, integrasi SFX `saiyan.mp3`, serta implementasi Level 2 *Super Saiyan God* (`red_hair.png`, `supersaiyan_red.png`, potongan 5 detik `supersaiyangod.mp3`). | Efek visual Level 1 & Level 2 tampil bersih (kendala interior putih pada aura merah dan *checkerboard* aura kuning berhasil diselesaikan). |
+| 4 | `13–14/12/2026` | Perbaikan deteksi suara *sustain* (nonaktifkan `noiseSuppression`/`autoGainControl`, histeresis, buffer jeda napas), mode hybrid Level 2, *audio ducking* (`setSfxDucking`), badge `VOICE FX` untuk pemicu `isMouthOpen`, serta pembuatan & penambahan `assets/demo.gif`. | Kendala suara *sustain* terpotong oleh AEC browser teratasi; transisi Level 1 → Level 2 → *Power Down* berjalan mulus. |
+| 5 | `17–20/12/2026` | Deployment GitHub Pages, evaluasi performa (FPS/latensi) dan ketahanan (cahaya, jarak, >1 orang), penyusunan & pengunggahan `report.pdf` (template IF ITERA), serta finalisasi dokumentasi `README.md`. | Aplikasi live dapat diakses via HTTPS, `report.pdf` masuk ke repositori, dan dokumentasi lengkap. |
 
 ---
 
@@ -127,8 +130,8 @@ flowchart LR
 | `assets/goku_base.png` | Ilustrasi rambut mode Base Form | [PNGWing](https://www.pngwing.com/en/free-png-ypslq)|
 | `assets/goku_ssj.png` | Ilustrasi rambut mode Super Saiyan | [PNGWing](https://www.pngwing.com/en/free-png-ypslq)|
 | `assets/supersaiyan_aura.png` | Ilustrasi aura Super Saiyan | [PNGWing](https://www.pngwing.com/en/free-png-zwmnt)|
-| `assets/red_hair.png` | Ilustrasi rambut mode Super Saiyan God (Level 2) | `[Isi sumber/tautan asal gambar]` |
-| `assets/supersaiyan_red.png` | Ilustrasi aura mode Super Saiyan God (Level 2) | `[Isi sumber/tautan asal gambar]` |
-| `assets/saiyan.mp3` | Sound effect mode Super Saiyan (Level 1) | `[Isi sumber/tautan asal audio]` |
-| `assets/supersaiyangod.mp3` | Sound effect mode Super Saiyan God (Level 2, potongan 5 detik) | `[Isi sumber/tautan asal audio]` |
+| `assets/red_hair.png` | Ilustrasi rambut mode Super Saiyan God (Level 2) | [PNGWing](https://www.pngwing.com) |
+| `assets/supersaiyan_red.png` | Ilustrasi aura mode Super Saiyan God (Level 2) | [PNGWing](https://www.pngwing.com) |
+| `assets/saiyan.mp3` | Sound effect mode Super Saiyan (Level 1) | [MyInstants](https://www.myinstants.com/en/instant/super-saiyan-aura/) |
+| `assets/supersaiyangod.mp3` | Sound effect mode Super Saiyan God (Level 2, potongan 5 detik) | [Youtube](https://www.youtube.com/watch?v=_mzX_rnsHX0) |
 | `@mediapipe/tasks-vision` & `face_landmarker.task` | Model & WASM deteksi 478 landmark wajah | [MediaPipe Tasks Vision (jsDelivr / Google Storage)](https://developers.google.com/mediapipe/solutions/vision/face_landmarker) |
